@@ -95,7 +95,7 @@ const renderSkeleton = (): HTMLElement => {
 
 const fetchPreview = async (url: string): Promise<LinkPreview | null> => {
   try {
-    const response = await fetch(`/api/og?url=${encodeURIComponent(url)}`);
+    const response = await fetch(`api/og?url=${encodeURIComponent(url)}`);
     if (!response.ok) return null;
     return (await response.json()) as LinkPreview;
   } catch {
