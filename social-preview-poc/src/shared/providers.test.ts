@@ -59,3 +59,14 @@ test('parseGithubRepo accepts repository URLs and rejects other GitHub pages', (
   assert.equal(parseGithubRepo('https://gist.github.com/a/b'), null);
   assert.equal(parseGithubRepo('https://example.com/vercel/next.js'), null);
 });
+
+test('Spotify track and episode embeds use the compact height, collections the tall one', () => {
+  const height = (url: string) => {
+    const embed = resolveEmbed(url);
+    return embed?.kind === 'iframe' ? embed.height : null;
+  };
+  assert.equal(height('https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC'), 152);
+  assert.equal(height('https://open.spotify.com/episode/4uLU6hMCjMI75M1A2tKUQC'), 152);
+  assert.equal(height('https://open.spotify.com/album/4uLU6hMCjMI75M1A2tKUQC'), 352);
+  assert.equal(height('https://open.spotify.com/playlist/4uLU6hMCjMI75M1A2tKUQC'), 352);
+});

@@ -112,7 +112,8 @@ const spotify = (url: URL): IframeEmbed | null => {
     kind: 'iframe',
     provider: 'Spotify',
     src: `https://open.spotify.com/embed/${match[1]}/${match[2]}`,
-    height: 352,
+    // Track and episode embeds are a compact 152px player; collections render a tracklist at 352px.
+    height: match[1] === 'track' || match[1] === 'episode' ? 152 : 352,
   };
 };
 
