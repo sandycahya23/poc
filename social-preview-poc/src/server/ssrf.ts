@@ -25,18 +25,33 @@ const isBlockedV4 = (ip: string): boolean => {
   });
 };
 
-/** True only for globally routable addresses. Rejects loopback, private, link-local and reserved ranges. */
+/**
+ * Converts an IPv4-mapped IPv6 address (::ffff:a.b.c.d) to dotted IPv4.
+ * WHATWG URL and Node normalise the dotted form to hex (::ffff:7f00:1), so both forms are handled.
+ */
+const mappedV4 = (ip: string): string | null => {
+  const dotted = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
+  if (dotted?.[1]) return dotted[1];
+  const hex = /^::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(ip);
+  if (!hex?.[1] || !hex[2]) return null;
+  const high = Number.parseInt(hex[1], 16);
+  const low = Number.parseInt(hex[2], 16);
+  return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+};
+
+/**
+ * True only for globally routable addresses. IPv6 is accepted only inside 2000::/3 (global unicast),
+ * so loopback, unspecified, unique-local, link-local, IPv4-compatible and NAT64 forms are all rejected.
+ */
 export const isPublicAddress = (address: string): boolean => {
   const family = isIP(address);
   if (family === 4) return !isBlockedV4(address);
   if (family === 6) {
     const ip = address.toLowerCase();
-    const mapped = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/.exec(ip);
-    if (mapped?.[1]) return !isBlockedV4(mapped[1]);
-    if (ip === '::' || ip === '::1') return false;
-    if (/^f[cd]/.test(ip)) return false; // fc00::/7 unique-local
-    if (/^fe[89ab]/.test(ip)) return false; // fe80::/10 link-local
-    return true;
+    const v4 = mappedV4(ip);
+    if (v4) return !isBlockedV4(v4);
+    const firstHextet = Number.parseInt(ip.split(':')[0] ?? '', 16);
+    return firstHextet >= 0x2000 && firstHextet <= 0x3fff;
   }
   return false;
 };
