@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveEmbed } from './providers.js';
+import { parseGithubRepo, resolveEmbed } from './providers.js';
 
 const srcOf = (url: string): string | null => {
   const embed = resolveEmbed(url);
@@ -49,4 +49,13 @@ test('rejects non-web schemes, malformed input and unsafe IDs', () => {
   assert.equal(resolveEmbed('not a url'), null);
   assert.equal(srcOf('https://www.youtube.com/watch?v=abc"><script>'), null);
   assert.equal(srcOf('https://x.com/jack/status/abc'), null);
+});
+
+test('parseGithubRepo accepts repository URLs and rejects other GitHub pages', () => {
+  assert.deepEqual(parseGithubRepo('https://github.com/vercel/next.js'), { owner: 'vercel', repo: 'next.js' });
+  assert.deepEqual(parseGithubRepo('https://www.github.com/owner/repo/tree/main'), { owner: 'owner', repo: 'repo' });
+  assert.equal(parseGithubRepo('https://github.com/vercel'), null);
+  assert.equal(parseGithubRepo('https://github.com/orgs/vercel/people'), null);
+  assert.equal(parseGithubRepo('https://gist.github.com/a/b'), null);
+  assert.equal(parseGithubRepo('https://example.com/vercel/next.js'), null);
 });

@@ -1,4 +1,4 @@
-import { resolveEmbed, type Embed, type IframeEmbed } from '../shared/providers.js';
+import { parseGithubRepo, resolveEmbed, type Embed, type IframeEmbed } from '../shared/providers.js';
 
 type LinkPreview = {
   readonly url: string;
@@ -103,6 +103,37 @@ const renderSkeleton = (): HTMLElement => {
   return skeleton;
 };
 
+type GithubRepoJson = {
+  readonly full_name: string;
+  readonly description: string | null;
+  readonly language: string | null;
+  readonly stargazers_count: number;
+  readonly owner: { readonly avatar_url: string };
+};
+
+/** Repository cards come from GitHub's public REST API, which allows browser calls, so they work on Pages without a server. */
+const fetchGithubPreview = async (url: string): Promise<LinkPreview | null> => {
+  const ref = parseGithubRepo(url);
+  if (!ref) return null;
+  try {
+    const response = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}`, {
+      headers: { accept: 'application/vnd.github+json' },
+    });
+    if (!response.ok) return null;
+    const repo = (await response.json()) as GithubRepoJson;
+    return {
+      url,
+      domain: 'github.com',
+      title: repo.full_name,
+      description: repo.description,
+      image: repo.owner.avatar_url,
+      siteName: ['GitHub', repo.language, `★ ${repo.stargazers_count}`].filter(Boolean).join(' · '),
+    };
+  } catch {
+    return null;
+  }
+};
+
 const fetchPreview = async (url: string): Promise<LinkPreview | null> => {
   try {
     const response = await fetch(`${OG_ENDPOINT}?url=${encodeURIComponent(url)}`);
@@ -129,9 +160,9 @@ const render = async (raw: string): Promise<void> => {
 
   output.replaceChildren(renderSkeleton());
   setStatus('Fetching link metadata…');
-  const preview = await fetchPreview(embed.url);
+  const preview = (await fetchGithubPreview(embed.url)) ?? (await fetchPreview(embed.url));
   output.replaceChildren(renderLinkCard(embed.url, preview));
-  setStatus(preview ? 'Rendered link card from Open Graph metadata.' : 'Metadata unavailable; showing plain link card.');
+  setStatus(preview ? 'Rendered link card.' : 'Metadata unavailable; showing plain link card.');
 };
 
 const setQuery = (value: string | null): void => {

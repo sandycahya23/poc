@@ -1,4 +1,4 @@
-import { resolveEmbed } from '../shared/providers.js';
+import { parseGithubRepo, resolveEmbed } from '../shared/providers.js';
 /** Base for /api/og. GitHub Pages has no server, so the page sets <meta name="og-endpoint"> to the Vercel deployment. */
 const OG_ENDPOINT = document.querySelector('meta[name="og-endpoint"]')?.content || 'api/og';
 const SAMPLES = [
@@ -81,6 +81,31 @@ const renderSkeleton = () => {
     skeleton.append(el('div', 'skeleton-block'));
     return skeleton;
 };
+/** Repository cards come from GitHub's public REST API, which allows browser calls, so they work on Pages without a server. */
+const fetchGithubPreview = async (url) => {
+    const ref = parseGithubRepo(url);
+    if (!ref)
+        return null;
+    try {
+        const response = await fetch(`https://api.github.com/repos/${ref.owner}/${ref.repo}`, {
+            headers: { accept: 'application/vnd.github+json' },
+        });
+        if (!response.ok)
+            return null;
+        const repo = (await response.json());
+        return {
+            url,
+            domain: 'github.com',
+            title: repo.full_name,
+            description: repo.description,
+            image: repo.owner.avatar_url,
+            siteName: ['GitHub', repo.language, `★ ${repo.stargazers_count}`].filter(Boolean).join(' · '),
+        };
+    }
+    catch {
+        return null;
+    }
+};
 const fetchPreview = async (url) => {
     try {
         const response = await fetch(`${OG_ENDPOINT}?url=${encodeURIComponent(url)}`);
@@ -106,9 +131,9 @@ const render = async (raw) => {
     }
     output.replaceChildren(renderSkeleton());
     setStatus('Fetching link metadata…');
-    const preview = await fetchPreview(embed.url);
+    const preview = (await fetchGithubPreview(embed.url)) ?? (await fetchPreview(embed.url));
     output.replaceChildren(renderLinkCard(embed.url, preview));
-    setStatus(preview ? 'Rendered link card from Open Graph metadata.' : 'Metadata unavailable; showing plain link card.');
+    setStatus(preview ? 'Rendered link card.' : 'Metadata unavailable; showing plain link card.');
 };
 const setQuery = (value) => {
     const url = new URL(window.location.href);
