@@ -1,0 +1,133 @@
+import { resolveEmbed } from '../shared/providers.js';
+const SAMPLES = [
+    'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+    'https://vimeo.com/76979871',
+    'https://x.com/jack/status/20',
+    'https://www.instagram.com/reel/C0example_1/',
+    'https://www.tiktok.com/@tiktok/video/7106594312292453675',
+    'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
+    'https://github.com/vercel/next.js',
+];
+const $ = (selector) => {
+    const el = document.querySelector(selector);
+    if (!el)
+        throw new Error(`Missing element: ${selector}`);
+    return el;
+};
+const form = $('#preview-form');
+const input = $('#url');
+const output = $('#preview');
+const status = $('#status');
+const samples = $('#samples');
+const el = (tag, className, text) => {
+    const node = document.createElement(tag);
+    if (className)
+        node.className = className;
+    if (text !== undefined)
+        node.textContent = text;
+    return node;
+};
+const setStatus = (message, tone = 'info') => {
+    status.textContent = message;
+    status.dataset['tone'] = tone;
+};
+const renderIframe = (embed) => {
+    const wrapper = el('figure', 'card embed');
+    wrapper.append(el('figcaption', 'badge', embed.provider));
+    const frame = el('iframe', 'embed-frame');
+    frame.src = embed.src;
+    frame.title = `${embed.provider} embed`;
+    frame.loading = 'lazy';
+    frame.height = String(embed.height);
+    frame.allow = 'encrypted-media; picture-in-picture; fullscreen; clipboard-write';
+    frame.referrerPolicy = 'strict-origin-when-cross-origin';
+    if (embed.aspectRatio)
+        frame.style.aspectRatio = embed.aspectRatio;
+    wrapper.append(frame);
+    return wrapper;
+};
+const renderLinkCard = (url, preview) => {
+    const link = el('a', 'card link-card');
+    link.href = url;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    if (preview?.image) {
+        const img = el('img', 'link-image');
+        img.src = preview.image;
+        img.alt = '';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        link.append(img);
+    }
+    const body = el('div', 'link-body');
+    body.append(el('div', 'site', preview?.siteName ?? preview?.domain ?? new URL(url).hostname));
+    body.append(el('h3', 'title', preview?.title ?? url));
+    if (preview?.description)
+        body.append(el('p', 'description', preview.description));
+    link.append(body);
+    return link;
+};
+const renderSkeleton = () => {
+    const skeleton = el('div', 'card link-card skeleton');
+    skeleton.setAttribute('aria-busy', 'true');
+    skeleton.append(el('div', 'skeleton-block'));
+    return skeleton;
+};
+const fetchPreview = async (url) => {
+    try {
+        const response = await fetch(`api/og?url=${encodeURIComponent(url)}`);
+        if (!response.ok)
+            return null;
+        return (await response.json());
+    }
+    catch {
+        return null;
+    }
+};
+const render = async (raw) => {
+    const embed = resolveEmbed(raw);
+    if (!embed) {
+        output.replaceChildren();
+        setStatus('Enter a valid http(s) URL.', 'error');
+        return;
+    }
+    if (embed.kind === 'iframe') {
+        output.replaceChildren(renderIframe(embed));
+        setStatus(`Rendered ${embed.provider} embed.`);
+        return;
+    }
+    output.replaceChildren(renderSkeleton());
+    setStatus('Fetching link metadata…');
+    const preview = await fetchPreview(embed.url);
+    output.replaceChildren(renderLinkCard(embed.url, preview));
+    setStatus(preview ? 'Rendered link card from Open Graph metadata.' : 'Metadata unavailable; showing plain link card.');
+};
+const setQuery = (value) => {
+    const url = new URL(window.location.href);
+    if (value)
+        url.searchParams.set('url', value);
+    else
+        url.searchParams.delete('url');
+    history.replaceState(null, '', url);
+};
+form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const value = input.value.trim();
+    setQuery(value || null);
+    void render(value);
+});
+for (const sample of SAMPLES) {
+    const button = el('button', 'chip', new URL(sample).hostname.replace(/^www\./, ''));
+    button.type = 'button';
+    button.addEventListener('click', () => {
+        input.value = sample;
+        setQuery(sample);
+        void render(sample);
+    });
+    samples.append(button);
+}
+const initial = new URLSearchParams(window.location.search).get('url');
+if (initial) {
+    input.value = initial;
+    void render(initial);
+}
