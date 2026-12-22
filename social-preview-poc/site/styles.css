@@ -32,10 +32,11 @@ body {
   line-height: 1.5;
 }
 
+/* Mobile first: single column by default, wider layouts added at 640px and 960px. */
 main {
   max-width: 1120px;
   margin: 0 auto;
-  padding: 48px 20px 80px;
+  padding: 28px 16px 56px;
 }
 
 h1 { font-size: 1.75rem; margin: 0 0 4px; }
@@ -97,19 +98,31 @@ button[type="submit"] {
 }
 .status[data-tone="error"] { color: var(--error); }
 
-.preview { display: grid; gap: 16px; max-width: 720px; margin-top: 24px; }
+.preview { display: grid; gap: 16px; margin-top: 24px; }
 
-.board { margin-top: 48px; }
-.board h2 { font-size: 1.25rem; margin: 0 0 4px; }
+.board { margin-top: 36px; }
+.board h2 { font-size: 1.2rem; margin: 0 0 4px; }
 .board-note { margin: 0 0 16px; font-size: 0.9rem; color: var(--muted); }
-.board-note code { font-size: 0.85em; }
+.board-note code { font-size: 0.85em; overflow-wrap: anywhere; }
 
-/* Tumblr-style masonry: CSS columns let cards of different heights pack without gaps. */
-.masonry { column-width: 280px; column-gap: 16px; }
+/* Tumblr-style masonry: CSS columns pack cards of different heights. One column on phones. */
+.masonry { columns: 1; column-gap: 16px; }
 .masonry > .card { display: inline-block; width: 100%; margin: 0 0 16px; break-inside: avoid; }
 
-.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.card-grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
 .card-grid > .card { margin: 0; }
+
+@media (min-width: 640px) {
+  main { padding: 48px 20px 80px; }
+  .board { margin-top: 48px; }
+  .preview { max-width: 720px; }
+  .masonry { columns: 2; }
+  .card-grid { grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+}
+
+@media (min-width: 960px) {
+  .masonry { columns: 3; }
+}
 
 .card {
   margin: 0;
