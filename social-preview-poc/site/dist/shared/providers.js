@@ -126,3 +126,16 @@ export const resolveEmbed = (raw) => {
     }
     return { kind: 'link', url: url.toString() };
 };
+const GH_NAME = /^[A-Za-z0-9_.-]+$/;
+/** Top-level github.com paths that are not user or organisation accounts. */
+const GH_RESERVED = new Set(['orgs', 'settings', 'marketplace', 'topics', 'explore', 'notifications', 'login', 'join', 'sponsors', 'apps', 'features', 'trending', 'collections', 'search', 'about', 'pulls', 'issues', 'new', 'organizations', 'enterprise']);
+/** Recognises github.com/<owner>/<repo> (optionally followed by more path). Returns null for other GitHub pages. */
+export const parseGithubRepo = (raw) => {
+    const url = parseUrl(raw);
+    if (!url || hostOf(url) !== 'github.com')
+        return null;
+    const [owner, repo] = url.pathname.split('/').filter(Boolean);
+    if (!owner || !repo || GH_RESERVED.has(owner) || !GH_NAME.test(owner) || !GH_NAME.test(repo))
+        return null;
+    return { owner, repo: repo.replace(/\.git$/, '') };
+};
