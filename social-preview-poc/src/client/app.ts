@@ -26,6 +26,7 @@ const SAMPLES: readonly string[] = [
   'https://www.instagram.com/p/DgqQpN8GCOh/',
   'https://www.tiktok.com/@tiktok/video/7106594312292453675',
   'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
+  'https://open.spotify.com/playlist/37i9dQZF1DXcBWIGoYBM5M',
   'https://github.com/vercel/next.js',
   'https://github.com/sandycahya23/poc',
 ];
