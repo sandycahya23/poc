@@ -1,0 +1,156 @@
+import { resolveEmbed, type Embed, type IframeEmbed } from '../shared/providers.js';
+
+type LinkPreview = {
+  readonly url: string;
+  readonly domain: string;
+  readonly title: string | null;
+  readonly description: string | null;
+  readonly image: string | null;
+  readonly siteName: string | null;
+};
+
+const SAMPLES: readonly string[] = [
+  'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  'https://vimeo.com/76979871',
+  'https://x.com/jack/status/20',
+  'https://www.instagram.com/reel/C0example_1/',
+  'https://www.tiktok.com/@tiktok/video/7106594312292453675',
+  'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
+  'https://github.com/vercel/next.js',
+];
+
+const $ = <T extends HTMLElement>(selector: string): T => {
+  const el = document.querySelector<T>(selector);
+  if (!el) throw new Error(`Missing element: ${selector}`);
+  return el;
+};
+
+const form = $<HTMLFormElement>('#preview-form');
+const input = $<HTMLInputElement>('#url');
+const output = $<HTMLElement>('#preview');
+const status = $<HTMLElement>('#status');
+const samples = $<HTMLElement>('#samples');
+
+const el = <K extends keyof HTMLElementTagNameMap>(
+  tag: K,
+  className?: string,
+  text?: string,
+): HTMLElementTagNameMap[K] => {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+const setStatus = (message: string, tone: 'info' | 'error' = 'info'): void => {
+  status.textContent = message;
+  status.dataset['tone'] = tone;
+};
+
+const renderIframe = (embed: IframeEmbed): HTMLElement => {
+  const wrapper = el('figure', 'card embed');
+  wrapper.append(el('figcaption', 'badge', embed.provider));
+
+  const frame = el('iframe', 'embed-frame');
+  frame.src = embed.src;
+  frame.title = `${embed.provider} embed`;
+  frame.loading = 'lazy';
+  frame.height = String(embed.height);
+  frame.allow = 'encrypted-media; picture-in-picture; fullscreen; clipboard-write';
+  frame.referrerPolicy = 'strict-origin-when-cross-origin';
+  if (embed.aspectRatio) frame.style.aspectRatio = embed.aspectRatio;
+  wrapper.append(frame);
+  return wrapper;
+};
+
+const renderLinkCard = (url: string, preview: LinkPreview | null): HTMLElement => {
+  const link = el('a', 'card link-card');
+  link.href = url;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+
+  if (preview?.image) {
+    const img = el('img', 'link-image');
+    img.src = preview.image;
+    img.alt = '';
+    img.loading = 'lazy';
+    img.referrerPolicy = 'no-referrer';
+    link.append(img);
+  }
+
+  const body = el('div', 'link-body');
+  body.append(el('div', 'site', preview?.siteName ?? preview?.domain ?? new URL(url).hostname));
+  body.append(el('h3', 'title', preview?.title ?? url));
+  if (preview?.description) body.append(el('p', 'description', preview.description));
+  link.append(body);
+  return link;
+};
+
+const renderSkeleton = (): HTMLElement => {
+  const skeleton = el('div', 'card link-card skeleton');
+  skeleton.setAttribute('aria-busy', 'true');
+  skeleton.append(el('div', 'skeleton-block'));
+  return skeleton;
+};
+
+const fetchPreview = async (url: string): Promise<LinkPreview | null> => {
+  try {
+    const response = await fetch(`/api/og?url=${encodeURIComponent(url)}`);
+    if (!response.ok) return null;
+    return (await response.json()) as LinkPreview;
+  } catch {
+    return null;
+  }
+};
+
+const render = async (raw: string): Promise<void> => {
+  const embed: Embed | null = resolveEmbed(raw);
+  if (!embed) {
+    output.replaceChildren();
+    setStatus('Enter a valid http(s) URL.', 'error');
+    return;
+  }
+
+  if (embed.kind === 'iframe') {
+    output.replaceChildren(renderIframe(embed));
+    setStatus(`Rendered ${embed.provider} embed.`);
+    return;
+  }
+
+  output.replaceChildren(renderSkeleton());
+  setStatus('Fetching link metadata…');
+  const preview = await fetchPreview(embed.url);
+  output.replaceChildren(renderLinkCard(embed.url, preview));
+  setStatus(preview ? 'Rendered link card from Open Graph metadata.' : 'Metadata unavailable; showing plain link card.');
+};
+
+const setQuery = (value: string | null): void => {
+  const url = new URL(window.location.href);
+  if (value) url.searchParams.set('url', value);
+  else url.searchParams.delete('url');
+  history.replaceState(null, '', url);
+};
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  const value = input.value.trim();
+  setQuery(value || null);
+  void render(value);
+});
+
+for (const sample of SAMPLES) {
+  const button = el('button', 'chip', new URL(sample).hostname.replace(/^www\./, ''));
+  button.type = 'button';
+  button.addEventListener('click', () => {
+    input.value = sample;
+    setQuery(sample);
+    void render(sample);
+  });
+  samples.append(button);
+}
+
+const initial = new URLSearchParams(window.location.search).get('url');
+if (initial) {
+  input.value = initial;
+  void render(initial);
+}
