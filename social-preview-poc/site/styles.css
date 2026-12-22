@@ -33,7 +33,7 @@ body {
 }
 
 main {
-  max-width: 720px;
+  max-width: 1120px;
   margin: 0 auto;
   padding: 48px 20px 80px;
 }
@@ -97,7 +97,19 @@ button[type="submit"] {
 }
 .status[data-tone="error"] { color: var(--error); }
 
-.preview { display: grid; gap: 16px; }
+.preview { display: grid; gap: 16px; max-width: 720px; margin-top: 24px; }
+
+.board { margin-top: 48px; }
+.board h2 { font-size: 1.25rem; margin: 0 0 4px; }
+.board-note { margin: 0 0 16px; font-size: 0.9rem; color: var(--muted); }
+.board-note code { font-size: 0.85em; }
+
+/* Tumblr-style masonry: CSS columns let cards of different heights pack without gaps. */
+.masonry { column-width: 280px; column-gap: 16px; }
+.masonry > .card { display: inline-block; width: 100%; margin: 0 0 16px; break-inside: avoid; }
+
+.card-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
+.card-grid > .card { margin: 0; }
 
 .card {
   margin: 0;

@@ -23,6 +23,18 @@
       <div id="samples" class="samples" aria-label="Sample URLs"></div>
       <p id="status" class="status" role="status" aria-live="polite"></p>
       <section id="preview" class="preview" aria-live="polite"></section>
+
+      <section class="board" aria-labelledby="grid-title">
+        <h2 id="grid-title">Grid preview</h2>
+        <p class="board-note">Embeds in a masonry grid, two or more samples per platform. Players load as they scroll into view.</p>
+        <div id="grid" class="masonry"></div>
+      </section>
+
+      <section class="board" aria-labelledby="cards-title">
+        <h2 id="cards-title">Card preview</h2>
+        <p class="board-note">Link cards for the same samples. Metadata comes from GitHub's API for repositories and from <code>/api/og</code> elsewhere, so cards show plain links on GitHub Pages until that endpoint is set.</p>
+        <div id="cards" class="card-grid"></div>
+      </section>
     </main>
     <script type="module" src="dist/client/app.js"></script>
   </body>

@@ -9,17 +9,25 @@ type LinkPreview = {
   readonly siteName: string | null;
 };
 
-/** Base for /api/og. GitHub Pages has no server, so the page sets <meta name="og-endpoint"> to the Vercel deployment. */
-const OG_ENDPOINT = document.querySelector<HTMLMetaElement>('meta[name="og-endpoint"]')?.content || 'api/og';
+/**
+ * Base for /api/og. GitHub Pages has no server, so the page sets <meta name="og-endpoint"> when a deployment exists.
+ * Without it, Pages gets no metadata call at all, while local dev falls back to the same-origin api/og.
+ */
+const OG_ENDPOINT: string | null =
+  document.querySelector<HTMLMetaElement>('meta[name="og-endpoint"]')?.content ||
+  (location.hostname.endsWith('github.io') ? null : 'api/og');
 
+/** Grouped by platform. Add a second sample for any platform that has only one. */
 const SAMPLES: readonly string[] = [
   'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  'https://www.youtube.com/watch?v=jNQXAC9IVRw',
   'https://vimeo.com/76979871',
   'https://x.com/jack/status/20',
   'https://www.instagram.com/p/DgqQpN8GCOh/',
   'https://www.tiktok.com/@tiktok/video/7106594312292453675',
   'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
   'https://github.com/vercel/next.js',
+  'https://github.com/sandycahya23/poc',
 ];
 
 const $ = <T extends HTMLElement>(selector: string): T => {
@@ -33,6 +41,8 @@ const input = $<HTMLInputElement>('#url');
 const output = $<HTMLElement>('#preview');
 const status = $<HTMLElement>('#status');
 const samples = $<HTMLElement>('#samples');
+const grid = $<HTMLElement>('#grid');
+const cards = $<HTMLElement>('#cards');
 
 const el = <K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -135,6 +145,7 @@ const fetchGithubPreview = async (url: string): Promise<LinkPreview | null> => {
 };
 
 const fetchPreview = async (url: string): Promise<LinkPreview | null> => {
+  if (!OG_ENDPOINT) return null;
   try {
     const response = await fetch(`${OG_ENDPOINT}?url=${encodeURIComponent(url)}`);
     if (!response.ok) return null;
@@ -143,6 +154,10 @@ const fetchPreview = async (url: string): Promise<LinkPreview | null> => {
     return null;
   }
 };
+
+/** Resolves a URL to a link card: GitHub's API first, then the Open Graph endpoint when one is configured. */
+const loadLinkPreview = async (url: string): Promise<LinkPreview | null> =>
+  (await fetchGithubPreview(url)) ?? (await fetchPreview(url));
 
 const render = async (raw: string): Promise<void> => {
   const embed: Embed | null = resolveEmbed(raw);
@@ -160,9 +175,23 @@ const render = async (raw: string): Promise<void> => {
 
   output.replaceChildren(renderSkeleton());
   setStatus('Fetching link metadata…');
-  const preview = (await fetchGithubPreview(embed.url)) ?? (await fetchPreview(embed.url));
+  const preview = await loadLinkPreview(embed.url);
   output.replaceChildren(renderLinkCard(embed.url, preview));
   setStatus(preview ? 'Rendered link card.' : 'Metadata unavailable; showing plain link card.');
+};
+
+/** Fills the grid with every sample embed, and the card section with a link card for each sample. */
+const renderBoards = (): void => {
+  for (const sample of SAMPLES) {
+    const embed = resolveEmbed(sample);
+    if (embed?.kind === 'iframe') grid.append(renderIframe(embed));
+  }
+
+  for (const sample of SAMPLES) {
+    const placeholder = renderSkeleton();
+    cards.append(placeholder);
+    void loadLinkPreview(sample).then((preview) => placeholder.replaceWith(renderLinkCard(sample, preview)));
+  }
 };
 
 const setQuery = (value: string | null): void => {
@@ -189,6 +218,8 @@ for (const sample of SAMPLES) {
   });
   samples.append(button);
 }
+
+renderBoards();
 
 const initial = new URLSearchParams(window.location.search).get('url');
 if (initial) {
