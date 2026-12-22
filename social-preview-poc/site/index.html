@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Social Preview POC</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Social preview POC</h1>
+        <p class="lead">Paste a link to render its embed (YouTube, Vimeo, X, Instagram, TikTok, Spotify) or an Open Graph link card for any other page.</p>
+      </header>
+
+      <form id="preview-form" class="controls">
+        <label for="url" class="sr-only">URL</label>
+        <input id="url" name="url" type="url" inputmode="url" placeholder="https://…" required autocomplete="off" spellcheck="false" />
+        <button type="submit">Render</button>
+      </form>
+
+      <div id="samples" class="samples" aria-label="Sample URLs"></div>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
+      <section id="preview" class="preview" aria-live="polite"></section>
+    </main>
+    <script type="module" src="dist/client/app.js"></script>
+  </body>
+</html>
