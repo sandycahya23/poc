@@ -9,11 +9,14 @@ type LinkPreview = {
   readonly siteName: string | null;
 };
 
+/** Base for /api/og. GitHub Pages has no server, so the page sets <meta name="og-endpoint"> to the Vercel deployment. */
+const OG_ENDPOINT = document.querySelector<HTMLMetaElement>('meta[name="og-endpoint"]')?.content || 'api/og';
+
 const SAMPLES: readonly string[] = [
   'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
   'https://vimeo.com/76979871',
   'https://x.com/jack/status/20',
-  'https://www.instagram.com/reel/C0example_1/',
+  'https://www.instagram.com/p/DgqQpN8GCOh/',
   'https://www.tiktok.com/@tiktok/video/7106594312292453675',
   'https://open.spotify.com/track/4uLU6hMCjMI75M1A2tKUQC',
   'https://github.com/vercel/next.js',
@@ -60,6 +63,13 @@ const renderIframe = (embed: IframeEmbed): HTMLElement => {
   frame.referrerPolicy = 'strict-origin-when-cross-origin';
   if (embed.aspectRatio) frame.style.aspectRatio = embed.aspectRatio;
   wrapper.append(frame);
+
+  // Fallback when the provider's player is blocked on the viewer's network or by a certificate problem.
+  const open = el('a', 'open-original', `Open on ${embed.provider} ↗`);
+  open.href = embed.src;
+  open.target = '_blank';
+  open.rel = 'noopener noreferrer';
+  wrapper.append(open);
   return wrapper;
 };
 
@@ -95,7 +105,7 @@ const renderSkeleton = (): HTMLElement => {
 
 const fetchPreview = async (url: string): Promise<LinkPreview | null> => {
   try {
-    const response = await fetch(`api/og?url=${encodeURIComponent(url)}`);
+    const response = await fetch(`${OG_ENDPOINT}?url=${encodeURIComponent(url)}`);
     if (!response.ok) return null;
     return (await response.json()) as LinkPreview;
   } catch {

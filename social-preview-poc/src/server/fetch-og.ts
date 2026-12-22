@@ -1,4 +1,6 @@
-import { lookup } from 'node:dns/promises';
+import { lookup as dnsLookup } from 'node:dns/promises';
+import { request as httpRequest, type IncomingMessage } from 'node:http';
+import { request as httpsRequest } from 'node:https';
 import { isIP } from 'node:net';
 import { parseOg, type OgMetadata } from './og.js';
 import { isPublicAddress } from './ssrf.js';
@@ -17,32 +19,73 @@ export class FetchOgError extends Error {
   }
 }
 
-const assertSafeHost = async (url: URL): Promise<void> => {
+type Pinned = { readonly address: string; readonly family: number };
+
+/**
+ * Resolves the host once, requires every address to be public, and returns the first one.
+ * The connection is then made to that exact address, so DNS cannot change between check and use.
+ */
+const resolvePublic = async (url: URL): Promise<Pinned> => {
   const host = url.hostname.replace(/^\[|\]$/g, '');
-  const addresses = isIP(host) ? [{ address: host }] : await lookup(host, { all: true });
+  const literal = isIP(host);
+  const addresses = literal ? [{ address: host, family: literal }] : await dnsLookup(host, { all: true });
   if (addresses.length === 0 || !addresses.every((entry) => isPublicAddress(entry.address))) {
     throw new FetchOgError('Target resolves to a non-public address', 422);
   }
+  const [first] = addresses;
+  if (!first) throw new FetchOgError('Target did not resolve', 422);
+  return { address: first.address, family: first.family };
 };
 
-const readCapped = async (response: Response): Promise<string> => {
-  if (!response.body) return '';
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  while (total < MAX_BYTES) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
-    total += value.byteLength;
-  }
-  await reader.cancel().catch(() => undefined);
-  return new TextDecoder('utf-8').decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
-};
+type Response = { readonly status: number; readonly location: string | null; readonly contentType: string; readonly body: string };
+
+/** One GET to a pinned address with a total deadline and a byte cap. Redirects are not followed here. */
+const getPinned = (url: URL, pinned: Pinned): Promise<Response> =>
+  new Promise((resolve, reject) => {
+    const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
+    const req = send(
+      url,
+      {
+        method: 'GET',
+        headers: {
+          'user-agent': USER_AGENT,
+          accept: 'text/html,application/xhtml+xml',
+          'accept-encoding': 'identity',
+        },
+        lookup: (_hostname, _options, callback) => callback(null, pinned.address, pinned.family),
+      },
+      (res: IncomingMessage) => {
+        const chunks: Buffer[] = [];
+        let total = 0;
+        res.on('data', (chunk: Buffer) => {
+          total += chunk.byteLength;
+          chunks.push(chunk);
+          if (total >= MAX_BYTES) res.destroy();
+        });
+        const finish = () =>
+          resolve({
+            status: res.statusCode ?? 0,
+            location: res.headers['location'] ?? null,
+            contentType: res.headers['content-type'] ?? '',
+            body: new TextDecoder('utf-8').decode(Buffer.concat(chunks).subarray(0, MAX_BYTES)),
+          });
+        res.on('end', finish);
+        res.on('close', finish);
+        res.on('error', () => undefined);
+      },
+    );
+    const deadline = setTimeout(() => req.destroy(new FetchOgError('Upstream timed out', 504)), TIMEOUT_MS);
+    req.on('error', (error) => {
+      clearTimeout(deadline);
+      reject(error instanceof FetchOgError ? error : new FetchOgError('Upstream request failed', 502));
+    });
+    req.on('close', () => clearTimeout(deadline));
+    req.end();
+  });
 
 /**
  * Fetches a public web page and returns its Open Graph metadata.
- * Every redirect hop is re-validated, so private targets are never requested.
+ * Every redirect hop is re-validated and connected to its validated address, so private targets are never requested.
  */
 export const fetchOg = async (target: URL): Promise<OgMetadata> => {
   let current = target;
@@ -51,28 +94,21 @@ export const fetchOg = async (target: URL): Promise<OgMetadata> => {
     if (current.protocol !== 'http:' && current.protocol !== 'https:') {
       throw new FetchOgError('Only http(s) URLs are supported', 400);
     }
-    await assertSafeHost(current);
+    const pinned = await resolvePublic(current);
+    const response = await getPinned(current, pinned);
 
-    const response = await fetch(current, {
-      redirect: 'manual',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
-      headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xhtml+xml' },
-    });
-
-    const location = response.headers.get('location');
-    if (response.status >= 300 && response.status < 400 && location) {
-      current = new URL(location, current);
+    if (response.status >= 300 && response.status < 400 && response.location) {
+      current = new URL(response.location, current);
       continue;
     }
 
-    if (!response.ok) throw new FetchOgError(`Upstream responded ${response.status}`, 502);
-
-    const type = response.headers.get('content-type') ?? '';
-    if (!/text\/html|application\/xhtml\+xml/i.test(type)) {
+    if (response.status < 200 || response.status >= 300) {
+      throw new FetchOgError(`Upstream responded ${response.status}`, 502);
+    }
+    if (!/text\/html|application\/xhtml\+xml/i.test(response.contentType)) {
       throw new FetchOgError('Target is not an HTML page', 415);
     }
-
-    return parseOg(await readCapped(response), current.toString());
+    return parseOg(response.body, current.toString());
   }
 
   throw new FetchOgError('Too many redirects', 508);

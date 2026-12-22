@@ -165,3 +165,10 @@ button[type="submit"] {
   clip: rect(0 0 0 0);
   white-space: nowrap;
 }
+
+.open-original {
+  display: inline-block;
+  margin: 0.5rem 0.75rem 0.75rem;
+  font-size: 0.875rem;
+  color: var(--accent, #2563eb);
+}
